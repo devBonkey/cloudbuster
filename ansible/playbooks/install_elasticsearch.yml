@@ -1,0 +1,82 @@
+---
+# ATTENTION : ce playbook supprime toute installation existante d'Elasticsearch
+# (paquet OSS 7.10, données et configuration) avant d'installer la version 8.x.
+# Ne pas l'exécuter sur un nœud contenant des données à conserver.
+- name: Install Elasticsearch 8.19.12 (replaces OSS 7.10, matches Kibana)
+  hosts: elasticsearch
+  become: yes
+  vars:
+    es_version: "8.19.12"
+
+  tasks:
+    # --- Désinstallation propre de l'OSS 7.10 ---
+    - name: Stop Elasticsearch
+      systemd:
+        name: elasticsearch
+        state: stopped
+      ignore_errors: yes
+
+    - name: Purge old Elasticsearch OSS package
+      apt:
+        name: elasticsearch-oss
+        state: absent
+        purge: yes
+
+    - name: Remove leftover data and config
+      file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/elasticsearch
+        - /var/lib/elasticsearch
+        - /var/log/elasticsearch
+        - /usr/share/elasticsearch
+
+    # --- Installation Elasticsearch 8.19.12 ---
+    - name: Install dependencies
+      apt:
+        name:
+          - apt-transport-https
+          - curl
+          - gnupg
+        state: present
+        update_cache: yes
+
+    - name: Add Elasticsearch GPG key
+      shell: curl -fsSL https://artifacts.elastic.co/GPG-KEY-elasticsearch | gpg --dearmor -o /usr/share/keyrings/elasticsearch-keyring.gpg
+      args:
+        creates: /usr/share/keyrings/elasticsearch-keyring.gpg
+
+    - name: Add Elasticsearch 8.x repository
+      apt_repository:
+        repo: "deb [signed-by=/usr/share/keyrings/elasticsearch-keyring.gpg] https://artifacts.elastic.co/packages/8.x/apt stable main"
+        state: present
+        filename: elastic-8.x
+
+    - name: Install Elasticsearch (pinned version)
+      apt:
+        name: "elasticsearch={{ es_version }}"
+        state: present
+        update_cache: yes
+
+    - name: Set vm.max_map_count
+      sysctl:
+        name: vm.max_map_count
+        value: "262144"
+        sysctl_set: yes
+        state: present
+        reload: yes
+
+    - name: Limit JVM heap
+      copy:
+        dest: /etc/elasticsearch/jvm.options.d/heap.options
+        content: |
+          -Xms512m
+          -Xmx512m
+
+    - name: Enable and start Elasticsearch
+      systemd:
+        name: elasticsearch
+        enabled: yes
+        state: started
+        daemon_reload: yes

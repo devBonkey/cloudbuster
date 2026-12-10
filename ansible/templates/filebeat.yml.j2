@@ -1,0 +1,29 @@
+filebeat.inputs:
+- type: filestream
+  id: nginx-access
+  enabled: true
+  paths:
+    - /var/log/nginx/access.log
+- type: filestream
+  id: nginx-error
+  enabled: true
+  paths:
+    - /var/log/nginx/error.log
+- type: filestream
+  id: ssh-auth
+  enabled: true
+  paths:
+    - /var/log/auth.log
+
+output.elasticsearch:
+  hosts: ["https://10.10.10.10:9200"]
+  username: "elastic"
+  password: "{{ elastic_password }}"
+  ssl.verification_mode: none
+
+setup.kibana:
+  host: "http://10.2.0.10:5601"
+
+filebeat.config.modules:
+  path: ${path.config}/modules.d/*.yml
+  reload.enabled: false

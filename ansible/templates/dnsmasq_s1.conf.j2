@@ -1,0 +1,27 @@
+# DNS Principal Site 1
+domain=cia.local
+local=/cia.local/
+
+# Enregistrements DNS
+address=/vm1-1.cia.local/10.10.20.10
+address=/vm2-1.cia.local/10.10.10.10
+address=/vm1-2.cia.local/10.2.0.10
+address=/vm2-2.cia.local/10.2.10.10
+address=/netbox.cia.local/10.2.0.10
+address=/kibana.cia.local/10.2.0.10
+address=/elasticsearch.cia.local/10.10.10.10
+address=/app.cia.local/10.2.0.10
+address=/nginx.cia.local/10.2.0.10
+address=/vault.cia.local/10.10.10.10
+address=/pfsense-s1.cia.local/10.10.10.1
+address=/pfsense-s2.cia.local/10.2.0.1
+
+# Forwarders publics
+server=8.8.8.8
+server=1.1.1.1
+
+
+interface=enp6s18
+listen-address=127.0.0.1,10.10.10.10
+bind-interfaces
+

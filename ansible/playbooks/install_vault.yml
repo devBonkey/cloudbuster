@@ -1,0 +1,149 @@
+---
+- name: Install HashiCorp Vault
+  hosts: elasticsearch
+  become: yes
+  vars:
+    vault_version: "1.17.2"
+    vault_user: "vault"
+    vault_group: "vault"
+    vault_data_dir: "/opt/vault/data"
+    vault_config_dir: "/etc/vault.d"
+    vault_port: 8200
+
+  tasks:
+    - name: Install dependencies
+      apt:
+        name:
+          - curl
+          - gnupg
+          - lsb-release
+        state: present
+        update_cache: yes
+
+    - name: Add HashiCorp GPG key
+      shell: |
+        curl -fsSL https://apt.releases.hashicorp.com/gpg | gpg --dearmor -o /usr/share/keyrings/hashicorp-archive-keyring.gpg
+      args:
+        creates: /usr/share/keyrings/hashicorp-archive-keyring.gpg
+
+    - name: Add HashiCorp repository
+      shell: |
+        echo "deb [signed-by=/usr/share/keyrings/hashicorp-archive-keyring.gpg] https://apt.releases.hashicorp.com $(lsb_release -cs) main" > /etc/apt/sources.list.d/hashicorp.list
+      args:
+        creates: /etc/apt/sources.list.d/hashicorp.list
+
+    - name: Install Vault
+      apt:
+        name: vault
+        state: present
+        update_cache: yes
+
+    - name: Create vault group
+      group:
+        name: "{{ vault_group }}"
+        system: yes
+
+    - name: Create vault user
+      user:
+        name: "{{ vault_user }}"
+        group: "{{ vault_group }}"
+        system: yes
+        shell: /bin/false
+        home: "{{ vault_data_dir }}"
+        createhome: no
+
+    - name: Create vault data directory
+      file:
+        path: "{{ vault_data_dir }}"
+        state: directory
+        owner: "{{ vault_user }}"
+        group: "{{ vault_group }}"
+        mode: '0750'
+
+    - name: Create vault config directory
+      file:
+        path: "{{ vault_config_dir }}"
+        state: directory
+        owner: "{{ vault_user }}"
+        group: "{{ vault_group }}"
+        mode: '0750'
+
+    - name: Deploy vault configuration
+      copy:
+        dest: "{{ vault_config_dir }}/vault.hcl"
+        owner: "{{ vault_user }}"
+        group: "{{ vault_group }}"
+        mode: '0640'
+        content: |
+          ui = true
+
+          storage "file" {
+            path = "{{ vault_data_dir }}"
+          }
+
+          listener "tcp" {
+            address     = "0.0.0.0:{{ vault_port }}"
+            tls_disable = true
+          }
+
+          api_addr = "http://10.10.10.10:{{ vault_port }}"
+          cluster_addr = "http://10.10.10.10:8201"
+
+    - name: Create vault systemd service
+      copy:
+        dest: /etc/systemd/system/vault.service
+        mode: '0644'
+        content: |
+          [Unit]
+          Description=HashiCorp Vault
+          Documentation=https://www.vaultproject.io/docs/
+          Requires=network-online.target
+          After=network-online.target
+          ConditionFileNotEmpty={{ vault_config_dir }}/vault.hcl
+
+          [Service]
+          User={{ vault_user }}
+          Group={{ vault_group }}
+          ProtectSystem=full
+          ProtectHome=read-only
+          PrivateTmp=yes
+          PrivateDevices=yes
+          SecureBits=keep-caps
+          AmbientCapabilities=CAP_IPC_LOCK
+          NoNewPrivileges=yes
+          ExecStart=/usr/bin/vault server -config={{ vault_config_dir }}/vault.hcl
+          ExecReload=/bin/kill --signal HUP $MAINPID
+          KillMode=process
+          KillSignal=SIGINT
+          Restart=on-failure
+          RestartSec=5
+          TimeoutStopSec=30
+          LimitNOFILE=65536
+          LimitMEMLOCK=infinity
+
+          [Install]
+          WantedBy=multi-user.target
+
+    - name: Reload systemd
+      systemd:
+        daemon_reload: yes
+
+    - name: Enable and start vault
+      systemd:
+        name: vault
+        enabled: yes
+        state: started
+
+    - name: Wait for vault to start
+      wait_for:
+        port: "{{ vault_port }}"
+        delay: 3
+        timeout: 30
+
+    - name: Check vault status
+      shell: VAULT_ADDR='http://127.0.0.1:{{ vault_port }}' vault status || true
+      register: vault_status
+
+    - name: Show vault status
+      debug:
+        msg: "{{ vault_status.stdout_lines }}"

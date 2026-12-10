@@ -1,0 +1,40 @@
+---
+- name: Install and configure Metricbeat
+  hosts: filebeat
+  become: true
+  tasks:
+    - name: Add Elasticsearch GPG key
+      shell: curl -fsSL https://artifacts.elastic.co/GPG-KEY-elasticsearch | gpg --dearmor -o /usr/share/keyrings/elasticsearch-keyring.gpg
+      args:
+        creates: /usr/share/keyrings/elasticsearch-keyring.gpg
+    - name: Add Elasticsearch repository
+      apt_repository:
+        repo: "deb [signed-by=/usr/share/keyrings/elasticsearch-keyring.gpg] https://artifacts.elastic.co/packages/8.x/apt stable main"
+        state: present
+        filename: elastic-8.x
+    - name: Install Metricbeat
+      apt:
+        name: metricbeat
+        state: present
+        update_cache: yes
+    - name: Configure Metricbeat
+      template:
+        src: ../templates/metricbeat.yml.j2
+        dest: /etc/metricbeat/metricbeat.yml
+        owner: root
+        group: root
+        mode: '0600'
+      notify: restart metricbeat
+    - name: Enable system module
+      command: metricbeat modules enable system
+      notify: restart metricbeat
+    - name: Enable and start Metricbeat
+      systemd:
+        name: metricbeat
+        enabled: true
+        state: started
+  handlers:
+    - name: restart metricbeat
+      systemd:
+        name: metricbeat
+        state: restarted

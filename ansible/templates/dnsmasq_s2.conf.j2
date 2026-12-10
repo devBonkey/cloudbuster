@@ -1,0 +1,11 @@
+# DNS Forwarder Site 2
+domain=cia.local
+
+# Forward tout vers DNS S1
+server=/cia.local/10.10.10.10
+server=8.8.8.8
+server=1.1.1.1
+
+interface=enp6s18
+listen-address=127.0.0.1,10.2.10.10
+bind-interfaces

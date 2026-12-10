@@ -1,0 +1,12 @@
+metricbeat.config.modules:
+  path: ${path.config}/modules.d/*.yml
+  reload.enabled: false
+
+output.elasticsearch:
+  hosts: ["https://10.10.10.10:9200"]
+  username: "elastic"
+  password: "{{ elastic_password }}"
+  ssl.verification_mode: none
+
+setup.kibana:
+  host: "http://10.2.0.10:5601"

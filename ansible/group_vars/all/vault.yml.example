@@ -1,0 +1,9 @@
+# Copier en vault.yml, remplir, puis chiffrer :
+#   cp vault.yml.example vault.yml
+#   ansible-vault encrypt vault.yml
+# vault.yml est ignoré par Git : ne jamais le versionner en clair.
+
+elastic_password: "CHANGE_ME"
+kibana_es_password: "CHANGE_ME"
+vault_netbox_db_password: "CHANGE_ME"
+vault_netbox_secret_key: "CHANGE_ME_50_CARACTERES_MINIMUM"

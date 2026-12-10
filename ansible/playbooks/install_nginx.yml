@@ -1,0 +1,43 @@
+---
+
+- name: Install Nginx with sample site
+
+  hosts: kibana
+
+  become: true
+
+  tasks:
+
+    - name: Install Nginx
+
+      apt:
+
+        name: nginx
+
+        state: present
+
+        update_cache: yes
+
+    - name: Create sample HTML site
+
+      copy:
+
+        src: ../files/index.html
+        dest: /var/www/html/index.html
+        owner: www-data
+        group: www-data
+        mode: '0644'
+
+    - name: Enable and start Nginx
+      systemd:
+
+        name: nginx
+
+        enabled: true
+
+        state: started
+
+ 
+ 
+ 
+ 

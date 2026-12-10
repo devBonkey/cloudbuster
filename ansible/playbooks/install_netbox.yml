@@ -1,0 +1,141 @@
+---
+- name: Install and configure NetBox
+  hosts: netbox
+  become: yes
+
+  vars:
+    netbox_version: "v4.2.6"
+    netbox_path: "/opt/netbox"
+    netbox_db_name: "netbox"
+    netbox_db_user: "netbox"
+    netbox_db_password: "{{ vault_netbox_db_password }}"
+    netbox_secret_key: "{{ vault_netbox_secret_key }}"
+    netbox_allowed_hosts:
+      - "10.2.0.10"
+      - "netbox.cia.local"
+      - "10.10.10.10"
+      - "localhost"
+      - "127.0.0.1"
+
+    netbox_csrf_trusted_origins:
+      - "http://localhost:8080"
+      - "http://127.0.0.1:8080"
+      - "http://netbox.cia.local"
+      - "http://10.2.0.10"
+
+  tasks:
+    # --- Dépendances système ---
+    - name: Install system dependencies
+      apt:
+        name:
+          - postgresql
+          - redis-server
+          - python3
+          - python3-pip
+          - python3-venv
+          - python3-dev
+          - build-essential
+          - libxml2-dev
+          - libxslt1-dev
+          - libffi-dev
+          - libpq-dev
+          - libssl-dev
+          - zlib1g-dev
+          - git
+          - curl
+        state: present
+        update_cache: yes
+
+    # --- PostgreSQL ---
+    - name: Start and enable PostgreSQL
+      systemd:
+        name: postgresql
+        enabled: yes
+        state: started
+
+    - name: Create NetBox database and user
+      shell: |
+        sudo -u postgres psql -c "CREATE DATABASE {{ netbox_db_name }};" 2>/dev/null || true
+        sudo -u postgres psql -c "CREATE USER {{ netbox_db_user }} WITH PASSWORD '{{ netbox_db_password }}';" 2>/dev/null || true
+        sudo -u postgres psql -c "GRANT ALL PRIVILEGES ON DATABASE {{ netbox_db_name }} TO {{ netbox_db_user }};" 2>/dev/null || true
+        sudo -u postgres psql -c "ALTER DATABASE {{ netbox_db_name }} OWNER TO {{ netbox_db_user }};" 2>/dev/null || true
+
+    # --- Redis ---
+    - name: Start and enable Redis
+      systemd:
+        name: redis-server
+        enabled: yes
+        state: started
+
+    # --- NetBox ---
+    - name: Fix git safe directory
+      command: git config --global --add safe.directory {{ netbox_path }}
+
+    - name: Clone NetBox repository
+      git:
+        repo: "https://github.com/netbox-community/netbox.git"
+        dest: "{{ netbox_path }}"
+        version: "{{ netbox_version }}"
+        depth: 1
+
+    - name: Create NetBox system user
+      user:
+        name: netbox
+        system: yes
+        shell: /bin/bash
+        home: "{{ netbox_path }}"
+
+    - name: Set ownership of NetBox directory
+      file:
+        path: "{{ netbox_path }}"
+        owner: netbox
+        group: netbox
+        recurse: yes
+
+    - name: Deploy configuration.py
+      template:
+        src: ../templates/netbox_configuration.py.j2
+        dest: "{{ netbox_path }}/netbox/netbox/configuration.py"
+        owner: netbox
+        group: netbox
+
+    - name: Install Python dependencies in virtualenv
+      pip:
+        requirements: "{{ netbox_path }}/requirements.txt"
+        virtualenv: "{{ netbox_path }}/venv"
+        virtualenv_command: python3 -m venv
+
+    - name: Run NetBox database migrations
+      shell: "sudo -u netbox {{ netbox_path }}/venv/bin/python {{ netbox_path }}/netbox/manage.py migrate"
+
+    - name: Collect static files
+      shell: "sudo -u netbox {{ netbox_path }}/venv/bin/python {{ netbox_path }}/netbox/manage.py collectstatic --no-input"
+
+
+    - name: Deploy NetBox systemd service
+      copy:
+        dest: /etc/systemd/system/netbox.service
+        content: |
+          [Unit]
+          Description=NetBox WSGI Service
+          After=network.target postgresql.service redis-server.service
+
+          [Service]
+          User=netbox
+          WorkingDirectory={{ netbox_path }}/netbox
+          ExecStart={{ netbox_path }}/venv/bin/gunicorn \
+            --bind 0.0.0.0:8001 \
+            --workers 3 \
+            netbox.wsgi
+
+          Restart=on-failure
+
+          [Install]
+          WantedBy=multi-user.target
+
+    - name: Enable and start NetBox service
+      systemd:
+        name: netbox
+        daemon_reload: yes
+        enabled: yes
+        state: started

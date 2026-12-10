@@ -1,0 +1,16 @@
+# Secrets
+ansible/group_vars/all/vault.yml
+*.vault
+secrets.yml
+.env
+*.pem
+*.key
+ansible_key
+ansible_key.pub
+*_cert.pub
+*-cert.pub
+*.ovpn
+
+# Système
+.DS_Store
+*.retry
